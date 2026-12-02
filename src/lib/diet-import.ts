@@ -3,7 +3,7 @@
 import type { Meal } from './diet-math';
 import type { EntryDraft } from './diet';
 import type { Sheet } from './spreadsheet';
-import type { DayTargets } from './day-targets';
+import { averageOfDays, cleanDayTargets, type DayTargets } from './day-targets';
 
 export interface ImportEntry {
   weekday: number; // 1 = lunes … 7 = domingo
@@ -145,6 +145,8 @@ interface Attempt {
   entries: ImportEntry[];
   skipped: string[];
   notes: string[];
+  /** Objetivos de cada día, si el archivo trae calorías y macros por comida (suma exacta de las comidas del día). */
+  dayTargets?: DayTargets;
 }
 
 /** Días en columnas y comidas en filas (la plantilla más habitual). */
@@ -238,7 +240,10 @@ function parseList(rows: string[][]): Attempt | null {
       carbs: pick(col('carbs'), /hidrat|carbo|^hc\b|^ch\b|carbs?/, /azucar|fibra|simple/),
       fat: pick(header.findIndex((c, j) => j !== qty && /^(grasas?|grasas? \(g\)|lipidos|lipidos \(g\))$/.test(c)), /grasa|lipid/, /satur|insatur|poli|mono|trans/),
     };
-    const entries: ImportEntry[] = [];
+    let entries: ImportEntry[] = [];
+    const texts: string[] = []; // texto original de cada fila, en el mismo orden que `entries`
+    const labels: string[] = []; // nombre de la comida tal como está en el archivo («Antes de dormir» y «Media mañana» son comidas distintas)
+    let carryLabel = '';
     const skipped: string[] = [];
     const notes: string[] = [];
     let carryDay: number | null = null;
@@ -248,6 +253,7 @@ function parseList(rows: string[][]): Attempt | null {
       const text = (row[food] ?? '').trim();
       const d = weekdayOf(row[day] ?? '');
       if (d !== null) carryDay = d;
+      if ((row[meal] ?? '').trim() !== '') carryLabel = (row[meal] ?? '').trim();
       const m = mealOf(row[meal] ?? '');
       if (m !== null) carryMeal = m;
       else if ((row[meal] ?? '').trim() !== '') carryMeal = null;
@@ -267,11 +273,41 @@ function parseList(rows: string[][]): Attempt | null {
       e.carbs_g = num(nutr.carbs);
       e.fat_g = num(nutr.fat);
       entries.push(e);
+      texts.push(text);
+      labels.push(carryLabel);
     }
+    let dayTargets: DayTargets | undefined;
     if (entries.length) {
-      if (nutr.kcal >= 0) notes.push('Las calorías y los macros salen del archivo, tal como están en cada fila.');
+      // ¿Las calorías son de cada comida entera (se repiten en todas las filas de esa comida) y no de cada alimento?
+      const groups = new Map<string, number[]>();
+      entries.forEach((e, i) => {
+        const key = `${e.weekday}|${fold(labels[i])}`;
+        groups.set(key, [...(groups.get(key) ?? []), i]);
+      });
+      const same = (g: number[]) => g.every((i) => ['kcal', 'protein_g', 'carbs_g', 'fat_g'].every((k) => entries[i][k as 'kcal'] === entries[g[0]][k as 'kcal']));
+      const multi = [...groups.values()].filter((g) => g.length > 1);
+      const headerPerMeal = nutr.kcal >= 0 && /comida|toma|ingesta|menu|plato/.test(header[nutr.kcal]);
+      const perMeal = nutr.kcal >= 0 && multi.length > 0 && multi.every(same) && multi.every((g) => entries[g[0]].kcal > 0) && (headerPerMeal || multi.length >= 2);
+      if (perMeal) {
+        const merged: ImportEntry[] = [];
+        for (const g of groups.values()) {
+          const first = entries[g[0]];
+          const name = g.map((i) => texts[i]).join(' · ');
+          merged.push({ ...first, name: name.length > 160 ? name.slice(0, 159).trimEnd() + '…' : name, quantity_g: null, servings: 1 });
+        }
+        entries = merged;
+        const raw: Record<string, unknown> = {};
+        for (const day of new Set(entries.map((e) => e.weekday))) {
+          const meals = entries.filter((e) => e.weekday === day);
+          if (!meals.every((e) => e.kcal > 0)) continue;
+          const sum = (k: 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g') => Math.round(meals.reduce((a, e) => a + e[k], 0));
+          raw[String(day)] = { kcal: sum('kcal'), protein_g: sum('protein_g'), carbs_g: sum('carbs_g'), fat_g: sum('fat_g') };
+        }
+        dayTargets = cleanDayTargets(raw) ?? undefined;
+        notes.push('Las calorías y los macros del archivo son de cada comida entera: cada comida entra como una sola entrada, con sus alimentos juntos y las cifras que indica el archivo.');
+      } else if (nutr.kcal >= 0) notes.push('Las calorías y los macros salen del archivo, tal como están en cada fila.');
       else notes.push(`No he encontrado una columna de calorías. Las columnas que veo en el archivo son: ${rows[h].map((c) => c.trim()).filter(Boolean).join(', ')}.`);
-      return { layout: 'list', entries, skipped, notes };
+      return { layout: 'list', entries, skipped, notes, ...(dayTargets ? { dayTargets } : {}) };
     }
   }
   return null;
@@ -352,16 +388,22 @@ export function parseDietSheets(sheets: Sheet[]): ParsedDiet {
     }
   }
   const allRows = sheets.flatMap((s) => cellsOf(s.rows));
-  const { targets, notes: targetNotes } = findTargets(best ? best.rows : allRows);
-  if (!best) return { layout: 'none', sheet: null, entries: [], targets, skipped: [], notes: targetNotes };
+  const found = findTargets(best ? best.rows : allRows);
+  const targetNotes = found.notes;
+  if (!best) return { layout: 'none', sheet: null, entries: [], targets: found.targets, skipped: [], notes: targetNotes };
+  const dayTargets = best.dayTargets;
+  const targets: ImportTargets = Object.keys(found.targets).length || !dayTargets ? found.targets : averageOfDays(dayTargets);
   const notes = [...best.notes, ...targetNotes];
+  if (dayTargets && targets.kcal && Object.values(dayTargets).some((t) => Math.abs(t.kcal - targets.kcal!) > 0.03 * targets.kcal!)) {
+    notes.push('Las comidas suman calorías distintas cada día: se aplican como objetivo de cada día (la suma exacta de sus comidas). El objetivo general queda con la media semanal.');
+  }
   let entries = best.entries;
   if (entries.length > MAX_ENTRIES) {
     notes.push(`El archivo tiene más de ${MAX_ENTRIES} alimentos: solo se importan los ${MAX_ENTRIES} primeros.`);
     entries = entries.slice(0, MAX_ENTRIES);
   }
   if (!entries.some((e) => e.kcal > 0)) notes.push('El archivo no trae calorías por alimento: las entradas se importan sin calorías ni macros.');
-  return { layout: best.layout, sheet: best.sheet, entries, targets, skipped: best.skipped.slice(0, 20), notes };
+  return { layout: best.layout, sheet: best.sheet, entries, targets, ...(dayTargets ? { dayTargets } : {}), skipped: best.skipped.slice(0, 20), notes };
 }
 
 /** Nombre legible del formato reconocido. */

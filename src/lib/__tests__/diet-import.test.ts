@@ -147,6 +147,45 @@ describe('parseDietSheets: cabeceras de nutrientes con otros nombres', () => {
   });
 });
 
+describe('parseDietSheets: calorías y macros por comida entera (repetidos en cada fila)', () => {
+  const rows = [
+    ['Día', 'Tipo de día', 'Comida', 'Alimento', 'kcal comida', 'Proteína (g)', 'Hidratos (g)', 'Grasa (g)'],
+    ['Lunes', 'Trabajo', 'Desayuno', '3 rebanadas de pan (84 g)', '417', '28', '49', '11'],
+    ['Lunes', 'Trabajo', 'Desayuno', '60 g de jamón', '417', '28', '49', '11'],
+    ['Lunes', 'Trabajo', 'Media mañana', '80 g de avena', '513', '56', '55', '6'],
+    ['Lunes', 'Trabajo', 'Media mañana', '200 g de yogur', '513', '56', '55', '6'],
+    ['Lunes', 'Trabajo', 'Antes de dormir', '1 plátano (120 g)', '108', '1', '25', '0'],
+    ['Martes', 'Descanso', 'Desayuno', '40 g de avena', '800', '40', '90', '20'],
+    ['Martes', 'Descanso', 'Desayuno', '1 fruta', '800', '40', '90', '20'],
+  ];
+  const r = parseDietSheets([{ name: 'Dieta', rows }]);
+  it('cada comida entra como una sola entrada, sin repetir sus calorías en cada alimento', () => {
+    expect(r.layout).toBe('list');
+    expect(r.entries).toHaveLength(4);
+    expect(r.entries[0]).toMatchObject({ weekday: 1, meal: 'desayuno', kcal: 417, protein_g: 28, carbs_g: 49, fat_g: 11, servings: 1, quantity_g: null });
+    expect(r.entries[0].name).toBe('3 rebanadas de pan (84 g) · 60 g de jamón');
+    expect(r.entries.reduce((a, e) => (e.weekday === 1 ? a + e.kcal : a), 0)).toBe(417 + 513 + 108);
+  });
+  it('«Antes de dormir» y «Media mañana» son comidas distintas aunque las dos sean «snacks»', () => {
+    const l = r.entries.filter((e) => e.weekday === 1 && e.meal === 'snacks');
+    expect(l.map((e) => e.kcal)).toEqual([513, 108]);
+  });
+  it('el objetivo de cada día es la suma exacta de sus comidas', () => {
+    expect(r.dayTargets?.['1']).toEqual({ kcal: 1038, protein_g: 85, carbs_g: 129, fat_g: 17 });
+    expect(r.dayTargets?.['2']).toEqual({ kcal: 800, protein_g: 40, carbs_g: 90, fat_g: 20 });
+  });
+  it('si las cifras son de cada alimento (distintas en cada fila), no se funden las filas', () => {
+    const food = [
+      ['Día', 'Comida', 'Alimento', 'Kcal', 'Proteínas', 'Hidratos', 'Grasas'],
+      ['Lunes', 'Desayuno', 'Avena', '150', '5', '27', '3'],
+      ['Lunes', 'Desayuno', 'Leche', '92', '6', '9', '3'],
+    ];
+    const f = parseDietSheets([{ name: 'l', rows: food }]);
+    expect(f.entries).toHaveLength(2);
+    expect(f.dayTargets).toBeUndefined();
+  });
+});
+
 describe('parseDietSheets: una fila por alimento', () => {
   const rows = [
     ['Día', 'Comida', 'Alimento', 'Cantidad (g)', 'Kcal', 'Proteínas', 'Hidratos', 'Grasas'],
