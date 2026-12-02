@@ -19,21 +19,34 @@ export default function DietPhoto() {
   const [error, setError] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
 
+  const [info, setInfo] = useState<string | null>(null);
+
+  /** Lee una o varias fotos y SUMA su texto al que ya hay (no lo borra). De la galería se pueden elegir varias a la vez. */
   const pick = async (source: 'camera' | 'library') => {
     setError(null);
+    setInfo(null);
     try {
       const perm = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) return setError(source === 'camera' ? 'Para hacer la foto, permite el acceso a la cámara en los ajustes del móvil.' : 'Para elegir una foto, permite el acceso a tus fotos en los ajustes del móvil.');
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
+      if (!perm.granted) return setError(source === 'camera' ? 'Para hacer la foto, permite el acceso a la cámara en los ajustes del móvil.' : 'Para elegir fotos, permite el acceso a tus fotos en los ajustes del móvil.');
+      const options: ImagePicker.ImagePickerOptions =
+        source === 'camera' ? { mediaTypes: ['images'], quality: 1 } : { mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: 12, orderedSelection: true };
       const res = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-      if (res.canceled || !res.assets[0]) return;
+      if (res.canceled || !res.assets.length) return;
       setBusy(true);
-      const read = await readTextFromImage(res.assets[0].uri);
-      if (!read.trim()) {
-        setText(null);
-        return setError('No he encontrado texto en la foto. Prueba con más luz, de frente y con el texto bien enfocado.');
+      const parts: string[] = [];
+      let failed = 0;
+      for (const asset of res.assets) {
+        try {
+          const read = await readTextFromImage(asset.uri);
+          if (read.trim()) parts.push(read);
+          else failed++;
+        } catch {
+          failed++;
+        }
       }
-      setText(read);
+      if (!parts.length) return setError('No he encontrado texto en ' + (res.assets.length === 1 ? 'la foto' : 'las fotos') + '. Prueba con más luz, de frente y con el texto bien enfocado.');
+      setText((prev) => [prev?.trim(), ...parts].filter(Boolean).join('\n'));
+      setInfo(`Leídas ${parts.length} ${parts.length === 1 ? 'foto' : 'fotos'}${failed ? `; ${failed} sin texto` : ''}. Su texto se ha añadido debajo del que ya había.`);
     } catch {
       setError('No se pudo leer la foto. Inténtalo de nuevo con otra foto.');
     } finally {
@@ -50,8 +63,9 @@ export default function DietPhoto() {
   return (
     <Screen>
       <Text variant="title">Dieta desde una foto</Text>
-      <Text muted>Haz una foto a tu dieta, de frente, con buena luz y sin cortar nada, o elige una que ya tengas. La leo en tu móvil: la foto no se guarda ni se envía a ningún sitio.</Text>
+      <Text muted>Haz una foto a tu dieta, de frente, con buena luz y sin cortar nada, o elige las que ya tengas (puedes elegir varias; si son capturas de un PDF, elígelas en orden). La leo en tu móvil: la foto no se guarda ni se envía a ningún sitio.</Text>
       <ErrorText>{error}</ErrorText>
+      {info ? <Text style={{ fontWeight: '600' }}>{info}</Text> : null}
       {!ocrSupported ? (
         <Card>
           <Text variant="label">Este dispositivo no puede leer fotos</Text>
@@ -59,8 +73,8 @@ export default function DietPhoto() {
         </Card>
       ) : (
         <View style={{ gap: spacing.sm }}>
-          <Button title="Hacer foto" onPress={() => void pick('camera')} loading={busy} disabled={busy} />
-          <Button title="Elegir de la galería" variant="secondary" onPress={() => void pick('library')} disabled={busy} />
+          <Button title={text ? 'Añadir otra foto con la cámara' : 'Hacer foto'} onPress={() => void pick('camera')} loading={busy} disabled={busy} />
+          <Button title={text ? 'Añadir más fotos de la galería' : 'Elegir de la galería (varias)'} variant="secondary" onPress={() => void pick('library')} disabled={busy} />
         </View>
       )}
 
