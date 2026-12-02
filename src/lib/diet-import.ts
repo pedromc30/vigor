@@ -223,7 +223,21 @@ function parseList(rows: string[][]): Attempt | null {
     const food = col('food');
     if (day < 0 || meal < 0 || food < 0) continue;
     const qty = col('qty');
-    const nutr = { kcal: col('kcal'), protein: col('protein'), carbs: col('carbs'), fat: header.findIndex((c, j) => j !== qty && /^(grasas?|grasas? \(g\)|lipidos|lipidos \(g\))$/.test(c)) };
+    // Columnas de nutrientes: primero el nombre exacto de siempre y, si no, cualquier cabecera que lo contenga
+    // («Calorías aprox.», «Hidratos de carbono (g)», «Proteína por ración»…), sin contar las de totales ni las de detalle.
+    const used = new Set([day, meal, food, qty]);
+    const pick = (exact: number, loose: RegExp, not: RegExp): number => {
+      if (exact >= 0) return exact;
+      const ok = (strict: boolean) => header.findIndex((c, j) => !used.has(j) && loose.test(c) && !(strict && /total|objetivo|\bdia\b|semana/.test(c)) && !not.test(c));
+      const strict = ok(true);
+      return strict >= 0 ? strict : ok(false);
+    };
+    const nutr = {
+      kcal: pick(col('kcal'), /kcal|calor|energ/, /^$/),
+      protein: pick(col('protein'), /prote/, /vegetal|animal/),
+      carbs: pick(col('carbs'), /hidrat|carbo|^hc\b|^ch\b|carbs?/, /azucar|fibra|simple/),
+      fat: pick(header.findIndex((c, j) => j !== qty && /^(grasas?|grasas? \(g\)|lipidos|lipidos \(g\))$/.test(c)), /grasa|lipid/, /satur|insatur|poli|mono|trans/),
+    };
     const entries: ImportEntry[] = [];
     const skipped: string[] = [];
     const notes: string[] = [];
@@ -256,6 +270,7 @@ function parseList(rows: string[][]): Attempt | null {
     }
     if (entries.length) {
       if (nutr.kcal >= 0) notes.push('Las calorías y los macros salen del archivo, tal como están en cada fila.');
+      else notes.push(`No he encontrado una columna de calorías. Las columnas que veo en el archivo son: ${rows[h].map((c) => c.trim()).filter(Boolean).join(', ')}.`);
       return { layout: 'list', entries, skipped, notes };
     }
   }

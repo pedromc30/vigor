@@ -118,6 +118,35 @@ describe('parseDietSheets: días en filas', () => {
   });
 });
 
+describe('parseDietSheets: cabeceras de nutrientes con otros nombres', () => {
+  it('reconoce «Calorías aprox.», «Proteína (g)», «Hidratos de carbono (g)» y «Grasas (g)»', () => {
+    const rows = [
+      ['Día', 'Comida', 'Alimento', 'Cantidad (g)', 'Calorías aprox.', 'Proteína (g)', 'Hidratos de carbono (g)', 'Grasas (g)'],
+      ['Lunes', 'Desayuno', 'Avena', '40', '150', '5', '27', '3'],
+      ['Lunes', 'Comida', 'Pollo', '150', '165', '31', '0', '3,6'],
+    ];
+    const r = parseDietSheets([{ name: 'l', rows }]);
+    expect(r.layout).toBe('list');
+    expect(r.entries[0]).toMatchObject({ kcal: 150, protein_g: 5, carbs_g: 27, fat_g: 3 });
+    expect(r.entries[1]).toMatchObject({ kcal: 165, protein_g: 31, carbs_g: 0, fat_g: 3.6 });
+    expect(r.notes.join(' ')).toMatch(/salen del archivo/);
+  });
+  it('prefiere la columna por alimento a la de totales, y la grasa total a la saturada', () => {
+    const rows = [
+      ['Día', 'Comida', 'Alimento', 'Kcal totales del día', 'Energía (kcal)', 'Grasas saturadas', 'Grasas totales'],
+      ['Lunes', 'Cena', 'Tortilla', '2000', '210', '5', '16'],
+    ];
+    const r = parseDietSheets([{ name: 'l', rows }]);
+    expect(r.entries[0]).toMatchObject({ kcal: 210, fat_g: 16 });
+  });
+  it('si no hay columna de calorías, dice qué columnas ha visto', () => {
+    const rows = [['Día', 'Comida', 'Alimento', 'Observaciones'], ['Lunes', 'Cena', 'Sopa', 'caliente']];
+    const r = parseDietSheets([{ name: 'l', rows }]);
+    expect(r.entries[0].kcal).toBe(0);
+    expect(r.notes.join(' ')).toMatch(/No he encontrado una columna de calorías.*Observaciones/);
+  });
+});
+
 describe('parseDietSheets: una fila por alimento', () => {
   const rows = [
     ['Día', 'Comida', 'Alimento', 'Cantidad (g)', 'Kcal', 'Proteínas', 'Hidratos', 'Grasas'],
