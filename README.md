@@ -97,6 +97,16 @@ Estilo «línea del día»: fondo crema (oscuro equivalente), tarjetas blancas c
 
 Icono: una «V» crema sobre terracota (Barlow Condensed). En Android es adaptable (fondo liso terracota + primer plano dentro de la zona segura + versión monocroma para iconos con tema). La pantalla de carga usa `expo-splash-screen` (plugin en `app.json`): el icono redondeado y «VIGOR» sobre crema, y una versión oscura. Los archivos están en `assets/`. **Solo se ven con un APK nuevo** (Expo Go muestra el icono de la app en vez de la pantalla de carga); conviene revisar en un móvil real cómo Android 12+ recorta la imagen central.
 
+## Actualizaciones sin compilar (EAS Update)
+
+La app lleva `expo-updates`: al abrirse comprueba si hay una actualización de **código y recursos** (no de módulos nativos) en el canal `preview` y la descarga en segundo plano; se aplica la siguiente vez que se abre (cerrar del todo y abrir, a veces dos veces).
+
+- Configuración: `app.json` (`owner`, `extra.eas.projectId`, `updates.url`, `runtimeVersion: { policy: "fingerprint" }`) y `eas.json` (`channel: "preview"` en el perfil `preview`).
+- **`runtimeVersion` con `fingerprint`:** una actualización solo llega a las compilaciones con los mismos módulos nativos. Si se añade o cambia una librería nativa, hay que **compilar de nuevo** (la actualización nueva no se aplica a las compilaciones antiguas).
+- Publicar una actualización, desde la carpeta del proyecto: `npx eas-cli@latest update --channel preview --message "texto" --environment preview`.
+- Hace falta **una compilación con esta configuración** para activarlo. No se ha probado todavía en un móvil real, y no se conocen los límites del plan gratuito para actualizaciones.
+- `npx expo prebuild --platform android` (en una copia, sin guardar `android/`) genera el `AndroidManifest.xml` con la URL de actualizaciones y el permiso de cámara; no se ha compilado el APK fuera de EAS.
+
 ## Notas de dependencias
 
 Las versiones de los módulos nativos están fijadas a las que incluye Expo Go para el SDK 58 (`node_modules/expo/bundledNativeModules.json`). Importante: `@react-native-async-storage/async-storage` debe ser la **2.2.0**; la 3.x necesita un módulo nativo que Expo Go no trae y rompe el inicio de sesión en el móvil.

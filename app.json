@@ -56,6 +56,18 @@
           "recordAudioAndroid": false
         }
       ]
-    ]
+    ],
+    "owner": "pedromc30s-team",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c13271d2-d2d4-4bca-97f9-11636f658cb3"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c13271d2-d2d4-4bca-97f9-11636f658cb3"
+      }
+    }
   }
 }
