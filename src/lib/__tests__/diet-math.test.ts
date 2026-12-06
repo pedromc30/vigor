@@ -2,6 +2,7 @@ import {
   addDays,
   allergenMatches,
   buildShoppingList,
+  scaleShoppingList,
   dayLabel,
   formatGrams,
   isoWeekday,
@@ -156,5 +157,25 @@ describe('formatGrams', () => {
   it('g y kg', () => {
     expect(formatGrams(250)).toBe('250 g');
     expect(formatGrams(1500)).toBe('1,5 kg');
+  });
+});
+
+describe('scaleShoppingList', () => {
+  const list = [
+    { key: 'a', name: 'Pollo', grams: 450 },
+    { key: 'b', name: 'Huevos', grams: 0, units: 3 },
+    { key: 'c', name: 'Arroz', grams: 333, units: 1 },
+  ];
+  it('multiplica gramos y unidades por las semanas', () => {
+    expect(scaleShoppingList(list, 4)).toEqual([
+      { key: 'a', name: 'Pollo', grams: 1800 },
+      { key: 'b', name: 'Huevos', grams: 0, units: 12 },
+      { key: 'c', name: 'Arroz', grams: 1332, units: 4 },
+    ]);
+  });
+  it('con una semana la lista queda igual, y no modifica la original', () => {
+    expect(scaleShoppingList(list, 1)).toEqual(list);
+    scaleShoppingList(list, 2);
+    expect(list[0].grams).toBe(450);
   });
 });

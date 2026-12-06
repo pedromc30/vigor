@@ -230,6 +230,11 @@ export function buildShoppingList(lines: PlanLine[], recipes: Record<string, Sho
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
+/** La lista de la compra para varias semanas: gramos y unidades multiplicados por `weeks`. */
+export function scaleShoppingList(list: ShoppingItem[], weeks: number): ShoppingItem[] {
+  return list.map((i) => ({ ...i, grams: Math.round(i.grams * weeks), ...(i.units ? { units: Math.round(i.units * weeks * 10) / 10 } : null) }));
+}
+
 /** 250 → "250 g"; 1500 → "1,5 kg". */
 export function formatGrams(g: number): string {
   if (g >= 1000) return `${String(Math.round(g / 100) / 10).replace('.', ',')} kg`;
