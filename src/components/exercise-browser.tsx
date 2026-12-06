@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useAuth } from '../providers/AuthProvider';
 import { EQUIPMENT, EQUIPMENT_LABELS, MUSCLE_GROUPS, MUSCLE_LABELS, type Equipment, type MuscleGroup } from '../lib/labels';
 import { createExercise, deleteExercise, listExercises, type Exercise } from '../lib/training';
 import { spacing } from '../theme';
 import { Button, Card, ChipSingle, ErrorText, LinkButton, Text, TextField } from './ui';
-import { Pressable } from 'react-native';
 
 const normalize = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 

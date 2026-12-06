@@ -54,7 +54,7 @@ import {
 import { parseDecimal } from '../../src/lib/validation';
 import { success, tap } from '../../src/lib/haptics';
 import { useAuth } from '../../src/providers/AuthProvider';
-import { fontFamily, radius, spacing, useTheme, DISPLAY_FONT } from '../../src/theme';
+import { radius, spacing, useTheme, DISPLAY_FONT } from '../../src/theme';
 import { showToast } from '../../src/lib/toast';
 
 interface Row {

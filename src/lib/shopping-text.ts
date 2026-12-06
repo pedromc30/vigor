@@ -39,7 +39,7 @@ export function ingredientsFromText(input: string): TextIngredient[] {
   });
 
   // 3) unidades: «1 plátano», «2 huevos», «4 tortitas de arroz», «1 lata de atún»
-  t = t.replace(new RegExp(`(?<![\\d.,])(\\d+)\\s+(?!g\\b|gr\\b|ml\\b|kg\\b|%|cucharad)(${NOUN})`, 'g'), (_, n: string, what: string) => {
+  t.replace(new RegExp(`(?<![\\d.,])(\\d+)\\s+(?!g\\b|gr\\b|ml\\b|kg\\b|%|cucharad)(${NOUN})`, 'g'), (_, n: string, what: string) => {
     out.push({ name: clean(what), units: Number(n) });
     return ' ';
   });

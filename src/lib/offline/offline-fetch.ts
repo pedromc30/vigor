@@ -148,7 +148,6 @@ export function createOfflineFetch(deps: OfflineDeps): typeof fetch {
     const prefer = headers.prefer ?? '';
     const wantsRepresentation = prefer.includes('return=representation');
     const wantsObject = (headers.accept ?? '').includes('vnd.pgrst.object');
-    const upsertKeys = method === 'POST' && prefer.includes('resolution=merge-duplicates') ? (params.get('on_conflict')?.split(',') ?? ['id']) : null;
 
     // Con cambios pendientes se mantiene el orden: nada se envía por delante de la cola.
     if (deps.queue.count === 0) {

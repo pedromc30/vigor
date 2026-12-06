@@ -75,7 +75,7 @@ describe('searchOff', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const load = () => require('../openfoodfacts') as typeof import('../openfoodfacts');
 
   it('usa Search-a-licious (hits) como buscador principal', async () => {

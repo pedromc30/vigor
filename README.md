@@ -21,6 +21,8 @@ App móvil (Expo + React Native + TypeScript, backend Supabase) que combina entr
 
 - `npm test`: tests de la lógica de cálculo (`src/lib/nutrition.ts`)
 - `npm run typecheck`
+- `npm run lint`: ESLint (`eslint.config.js`, con `eslint-config-expo`). Antes el proyecto no tenía configuración y `expo lint` no revisaba nada. Las reglas nuevas de react-hooks pensadas para el compilador de React están como avisos, no como errores (ver el comentario del archivo).
+- **Integración continua** (`.github/workflows/ci.yml`): en cada subida a GitHub se ejecutan tipos, lint, tests y una exportación de la web de prueba (comprueba que todo compila). No hay todavía pruebas en un móvil real.
 
 ## Cálculo (Fase 1)
 
