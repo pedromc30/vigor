@@ -4,10 +4,11 @@ import { useRouter } from 'expo-router';
 import { ActionSheet } from '../../src/components/action-sheet';
 import { Button, ErrorText, LinkButton, Screen, Text } from '../../src/components/ui';
 import { targetsForWeekday } from '../../src/lib/day-targets';
-import { addLogs, addWater, getLogs, getWaterMl, listPlan, type EntryDraft, type PlanEntry } from '../../src/lib/diet';
+import { addLogs, addWater, entryToDraft, getLogs, getWaterMl, listPlan, type EntryDraft, type LogEntry, type PlanEntry } from '../../src/lib/diet';
 import { MEALS, MEAL_LABELS, addDays, formatMl, isoWeekday, mealByHour, sumMacros, toISODate } from '../../src/lib/diet-math';
 import { DEFAULT_TRAINING_SLOT, TRAINING_SLOTS, TRAINING_SLOT_KEY, dayEvents, isTrainingSlot, slotLabel, type TrainingSlot } from '../../src/lib/day-order';
 import { tap } from '../../src/lib/haptics';
+import { showToast } from '../../src/lib/toast';
 import { loadPref, savePref } from '../../src/lib/local-prefs';
 import { getKcalRows, getSessionDates } from '../../src/lib/progress';
 import { computeStreak, kcalByDay } from '../../src/lib/progress-math';
@@ -116,7 +117,7 @@ export default function Hoy() {
 
   const { data, error, loading, reload } = useFocusData(async () => {
     const since = addDays(today, -90);
-    const [logs, water, routines, active, kcalRows, sessionDates, plan] = await Promise.all([
+    const [logs, water, routines, active, kcalRows, sessionDates, plan, yesterday] = await Promise.all([
       getLogs(today),
       getWaterMl(today),
       listRoutines(),
@@ -124,8 +125,9 @@ export default function Hoy() {
       getKcalRows(since),
       getSessionDates(since),
       listPlan().catch(() => [] as PlanEntry[]),
+      getLogs(addDays(today, -1)).catch(() => [] as LogEntry[]),
     ]);
-    return { logs, water, routines, active, kcalRows, sessionDates, plan };
+    return { logs, water, routines, active, kcalRows, sessionDates, plan, yesterday };
   });
   const [slot, setSlot] = useState<TrainingSlot>(DEFAULT_TRAINING_SLOT);
   const [moving, setMoving] = useState(false);
@@ -190,6 +192,15 @@ export default function Hoy() {
       await addLogs(session.user.id, today, items.map(draftOf));
       tap();
     }, 'No se pudo añadir al diario. Comprueba tu conexión.');
+
+  /** Registra hoy la misma comida que ayer (los mismos alimentos y cantidades). */
+  const copyYesterday = (items: LogEntry[]) =>
+    run(async () => {
+      if (!session) return;
+      await addLogs(session.user.id, today, items.map(entryToDraft));
+      tap();
+      showToast('Comida copiada de ayer');
+    }, 'No se pudo copiar la comida de ayer. Comprueba tu conexión.');
 
   const drink = () =>
     run(async () => {
@@ -301,6 +312,7 @@ export default function Hoy() {
           const entries = logs.filter((l) => l.meal === e.meal);
           const planned = plannedToday.filter((p) => p.meal === e.meal);
           const done = entries.length > 0;
+          const yesterdayMeal = (data?.yesterday ?? []).filter((l) => l.meal === e.meal);
           const shown = done ? entries : planned;
           const kcal = Math.round(sumMacros(shown).kcal);
           return (
@@ -313,14 +325,17 @@ export default function Hoy() {
               onPress={done ? () => router.push('/dieta') : undefined}
             >
               {!done ? (
-                planned.length ? (
-                  <Chip title="Añadir al diario" onPress={() => void addPlanned(planned)} />
-                ) : (
-                  <Chip
-                    title="Añadir"
-                    onPress={() => router.push({ pathname: '/food-add', params: { target: 'diary', meal: e.meal, date: today } })}
-                  />
-                )
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.sm }}>
+                  {planned.length ? (
+                    <Chip title="Añadir al diario" onPress={() => void addPlanned(planned)} />
+                  ) : (
+                    <Chip
+                      title="Añadir"
+                      onPress={() => router.push({ pathname: '/food-add', params: { target: 'diary', meal: e.meal, date: today } })}
+                    />
+                  )}
+                  {yesterdayMeal.length ? <Chip title="Igual que ayer" onPress={() => void copyYesterday(yesterdayMeal)} /> : null}
+                </View>
               ) : null}
             </Event>
           );

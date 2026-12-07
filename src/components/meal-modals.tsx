@@ -1,24 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable } from 'react-native';
 import { useAuth } from '../providers/AuthProvider';
-import { addLogs, getRecentMealLogs, saveFavorite, type EntryDraft, type LogEntry } from '../lib/diet';
+import { addLogs, entryToDraft, getRecentMealLogs, saveFavorite, type LogEntry } from '../lib/diet';
 import { MEAL_LABELS, dayLabel, sumMacros, toISODate, type Meal } from '../lib/diet-math';
 import { spacing, useTheme } from '../theme';
 import { BottomSheet } from './bottom-sheet';
 import { Button, Card, ErrorText, Text, TextField } from './ui';
 
-const toDraft = (e: LogEntry): EntryDraft => ({
-  meal: e.meal,
-  food_id: e.food_id,
-  recipe_id: e.recipe_id,
-  name: e.name,
-  quantity_g: e.quantity_g,
-  servings: e.servings,
-  kcal: e.kcal,
-  protein_g: e.protein_g,
-  carbs_g: e.carbs_g,
-  fat_g: e.fat_g,
-});
+const toDraft = entryToDraft;
 
 /** Copia una comida de los últimos días a la fecha actual del diario. */
 export function CopyMealModal({

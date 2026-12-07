@@ -45,6 +45,20 @@ export interface EntryDraft extends Macros {
   servings: number | null;
 }
 
+/** Una entrada ya registrada → borrador para volver a registrarla (otra fecha, favorita...). */
+export const entryToDraft = (e: EntryDraft): EntryDraft => ({
+  meal: e.meal,
+  food_id: e.food_id,
+  recipe_id: e.recipe_id,
+  name: e.name,
+  quantity_g: e.quantity_g,
+  servings: e.servings,
+  kcal: e.kcal,
+  protein_g: e.protein_g,
+  carbs_g: e.carbs_g,
+  fat_g: e.fat_g,
+});
+
 export interface LogEntry extends EntryDraft {
   id: string;
   log_date: string;
