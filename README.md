@@ -22,7 +22,8 @@ App móvil (Expo + React Native + TypeScript, backend Supabase) que combina entr
 - `npm test`: tests de la lógica de cálculo (`src/lib/nutrition.ts`)
 - `npm run typecheck`
 - `npm run lint`: ESLint (`eslint.config.js`, con `eslint-config-expo`). Antes el proyecto no tenía configuración y `expo lint` no revisaba nada. Las reglas nuevas de react-hooks pensadas para el compilador de React están como avisos, no como errores (ver el comentario del archivo).
-- **Integración continua** (`.github/workflows/ci.yml`): en cada subida a GitHub se ejecutan tipos, lint, tests y una exportación de la web de prueba (comprueba que todo compila). No hay todavía pruebas en un móvil real.
+- **Pruebas del navegador** (`e2e/`): la app se exporta como web y se prueba en Chromium contra un Supabase **simulado** en memoria (`e2e/mock-supabase.ts`: filtros, orden, relaciones, altas, cambios, borrados, archivos). Cada escenario (`e2e/escenarios/`) parte de una cuenta limpia: navegación, importar un Excel y corregir comidas, lista de la compra, exportar a Excel, objetivos de entreno y descanso, Hoy y una sesión de entreno. En Linux o en GitHub: `npm run e2e:build` y `npm run e2e` (opcional: un nombre para ejecutar solo un escenario, p. ej. `npm run e2e -- 03`; variable `PW_CHROMIUM` con la ruta de un Chromium ya instalado). En Windows, las variables de `e2e:build` se ponen a mano (`$env:EXPO_PUBLIC_SUPABASE_URL='https://mock.supabase.co'`). **Límite:** simulan el navegador, no un móvil: no prueban lo nativo (cámara, lectura de fotos, notificaciones, actualizaciones) ni el comportamiento real de Android.
+- **Integración continua** (`.github/workflows/ci.yml`): en cada subida a GitHub se ejecutan tipos, lint, tests unitarios y las pruebas del navegador.
 
 ## Cálculo (Fase 1)
 

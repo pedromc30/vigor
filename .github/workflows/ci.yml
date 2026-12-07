@@ -20,8 +20,9 @@ jobs:
         run: npm run lint
       - name: Pruebas unitarias (Jest)
         run: npm test -- --ci
-      - name: La web compila (exportación de prueba)
-        run: npx expo export --platform web --output-dir dist
-        env:
-          EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ci
+      - name: Exportar la web para las pruebas del navegador
+        run: npm run e2e:build
+      - name: Instalar el navegador de las pruebas
+        run: npx playwright-core install --with-deps chromium
+      - name: Pruebas del navegador (Playwright)
+        run: npm run e2e
