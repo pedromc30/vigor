@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { Pressable, Switch, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { EntryEditSheet } from '../src/components/entry-edit-sheet';
 import { Button, Card, ChipSingle, ErrorText, Screen, Text } from '../src/components/ui';
 import { confirm } from '../src/lib/confirm';
 import { addPlanEntries, clearPlanDay, listPlan } from '../src/lib/diet';
-import { LAYOUT_LABELS, daysWithEntries, draftsByWeekday, parseDietSheets, type ParsedDiet } from '../src/lib/diet-import';
+import { LAYOUT_LABELS, daysWithEntries, draftsByWeekday, editEntry, parseDietSheets, type ParsedDiet } from '../src/lib/diet-import';
 import { downloadDietFile, listDietFiles, type DietFile } from '../src/lib/diet-files';
 import { MEAL_LABELS } from '../src/lib/diet-math';
 import { WEEKDAY_LONG } from '../src/lib/labels';
@@ -14,6 +15,7 @@ import { SpreadsheetError, readSpreadsheet } from '../src/lib/spreadsheet';
 import { success } from '../src/lib/haptics';
 import { formatKg } from '../src/lib/training-math';
 import { useAuth } from '../src/providers/AuthProvider';
+import { showToast } from '../src/lib/toast';
 import { spacing, useTheme } from '../src/theme';
 
 type Mode = 'replace' | 'add';
@@ -34,6 +36,7 @@ export default function DietImport() {
   const [error, setError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -67,8 +70,8 @@ export default function DietImport() {
   }, [id, photo]);
 
   const entriesByDay = useMemo(() => {
-    const m = new Map<number, ParsedDiet['entries']>();
-    for (const e of parsed?.entries ?? []) m.set(e.weekday, [...(m.get(e.weekday) ?? []), e]);
+    const m = new Map<number, { e: ParsedDiet['entries'][number]; i: number }[]>();
+    (parsed?.entries ?? []).forEach((e, i) => m.set(e.weekday, [...(m.get(e.weekday) ?? []), { e, i }]));
     return m;
   }, [parsed]);
 
@@ -223,6 +226,11 @@ export default function DietImport() {
             </Card>
           ) : null}
 
+          {entriesByDay.size ? (
+            <Text variant="caption" muted>
+              Toca una comida para corregirla o quitarla antes de aplicar.
+            </Text>
+          ) : null}
           {[...entriesByDay.entries()]
             .sort((a, b) => a[0] - b[0])
             .map(([weekday, list]) => (
@@ -243,15 +251,17 @@ export default function DietImport() {
                     trackColor={{ true: colors.primary }}
                   />
                 </View>
-                {list.map((e, i) => (
-                  <Text key={i} variant="caption" muted={!days.has(weekday)}>
-                    <Text variant="caption" muted>
-                      {MEAL_LABELS[e.meal]}:{' '}
+                {list.map(({ e, i }) => (
+                  <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Corregir ${e.name}`} onPress={() => setEditing(i)} style={{ paddingVertical: 2 }}>
+                    <Text variant="caption" muted={!days.has(weekday)}>
+                      <Text variant="caption" muted>
+                        {MEAL_LABELS[e.meal]}:{' '}
+                      </Text>
+                      {e.name}
+                      {e.quantity_g != null ? ` · ${formatKg(e.quantity_g)} g` : ''}
+                      {e.kcal > 0 ? ` · ${formatKg(e.kcal)} kcal` : ''}
                     </Text>
-                    {e.name}
-                    {e.quantity_g != null ? ` · ${formatKg(e.quantity_g)} g` : ''}
-                    {e.kcal > 0 ? ` · ${formatKg(e.kcal)} kcal` : ''}
-                  </Text>
+                  </Pressable>
                 ))}
               </Card>
             ))}
@@ -289,6 +299,23 @@ export default function DietImport() {
 
           {!noneRecognised ? <Button title="Aplicar a mi dieta" onPress={() => void apply()} loading={applying} disabled={nothing} /> : null}
         </>
+      ) : null}
+      {editing !== null && parsed?.entries[editing] ? (
+        <EntryEditSheet
+          key={editing}
+          entry={parsed.entries[editing]}
+          onClose={() => setEditing(null)}
+          onSave={(patch) => {
+            setParsed(editEntry(parsed, editing, patch));
+            setEditing(null);
+            showToast('Comida corregida');
+          }}
+          onDelete={() => {
+            setParsed(editEntry(parsed, editing, null));
+            setEditing(null);
+            showToast('Comida quitada');
+          }}
+        />
       ) : null}
       <Button title="Volver" variant="ghost" onPress={() => router.back()} />
     </Screen>

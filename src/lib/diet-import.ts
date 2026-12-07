@@ -296,14 +296,7 @@ function parseList(rows: string[][]): Attempt | null {
           merged.push({ ...first, name: name.length > 160 ? name.slice(0, 159).trimEnd() + '…' : name, quantity_g: null, servings: 1 });
         }
         entries = merged;
-        const raw: Record<string, unknown> = {};
-        for (const day of new Set(entries.map((e) => e.weekday))) {
-          const meals = entries.filter((e) => e.weekday === day);
-          if (!meals.every((e) => e.kcal > 0)) continue;
-          const sum = (k: 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g') => Math.round(meals.reduce((a, e) => a + e[k], 0));
-          raw[String(day)] = { kcal: sum('kcal'), protein_g: sum('protein_g'), carbs_g: sum('carbs_g'), fat_g: sum('fat_g') };
-        }
-        dayTargets = cleanDayTargets(raw) ?? undefined;
+        dayTargets = dayTargetsFromEntries(entries);
         notes.push('Las calorías y los macros del archivo son de cada comida entera: cada comida entra como una sola entrada, con sus alimentos juntos y las cifras que indica el archivo.');
       } else if (nutr.kcal >= 0) notes.push('Las calorías y los macros salen del archivo, tal como están en cada fila.');
       else notes.push(`No he encontrado una columna de calorías. Las columnas que veo en el archivo son: ${rows[h].map((c) => c.trim()).filter(Boolean).join(', ')}.`);
@@ -441,3 +434,36 @@ export function draftsByWeekday(entries: ImportEntry[], days: Set<number>): Map<
 
 /** Días de la semana (1..7) con entradas, en orden. */
 export const daysWithEntries = (entries: ImportEntry[]): number[] => [...new Set(entries.map((e) => e.weekday))].sort((a, b) => a - b);
+
+type Nutrient = 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g';
+
+/**
+ * Objetivo de cada día como suma exacta de sus comidas: solo para los días cuyas comidas traen todas calorías.
+ * `base` son los objetivos que ya había (los de los demás días se conservan).
+ */
+export function dayTargetsFromEntries(entries: ImportEntry[], base?: DayTargets): DayTargets | undefined {
+  const raw: Record<string, unknown> = { ...(base ?? {}) };
+  const days = new Set(entries.map((e) => e.weekday));
+  for (const day of Object.keys(raw)) if (!days.has(Number(day))) delete raw[day]; // un día sin comidas ya no tiene objetivo
+  for (const day of days) {
+    const meals = entries.filter((e) => e.weekday === day);
+    if (!meals.every((e) => e.kcal > 0)) continue;
+    const sum = (k: Nutrient) => Math.round(meals.reduce((a, e) => a + e[k], 0));
+    raw[String(day)] = { kcal: sum('kcal'), protein_g: sum('protein_g'), carbs_g: sum('carbs_g'), fat_g: sum('fat_g') };
+  }
+  return cleanDayTargets(raw) ?? undefined;
+}
+
+/**
+ * Corrige (`patch`) o borra (`patch = null`) la entrada `index` de una dieta ya leída, antes de aplicarla. Si la dieta traía objetivos
+ * por día, se recalculan con las comidas que quedan (suma exacta) y el objetivo general pasa a ser su media.
+ */
+export function editEntry(parsed: ParsedDiet, index: number, patch: Partial<ImportEntry> | null): ParsedDiet {
+  if (index < 0 || index >= parsed.entries.length) return parsed;
+  const entries = patch === null ? parsed.entries.filter((_, i) => i !== index) : parsed.entries.map((e, i) => (i === index ? { ...e, ...patch } : e));
+  if (!parsed.dayTargets) return { ...parsed, entries };
+  const dayTargets = dayTargetsFromEntries(entries, parsed.dayTargets);
+  const { dayTargets: _old, ...rest } = parsed;
+  void _old;
+  return { ...rest, entries, targets: dayTargets ? averageOfDays(dayTargets) : parsed.targets, ...(dayTargets ? { dayTargets } : {}) };
+}

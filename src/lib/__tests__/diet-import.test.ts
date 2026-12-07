@@ -1,4 +1,4 @@
-import { daysWithEntries, draftsByWeekday, findTargets, gramsIn, mealOf, numberWithUnit, parseDietSheets, parseNumber, splitItems, weekdayOf } from '../diet-import';
+import { daysWithEntries, dayTargetsFromEntries, draftsByWeekday, editEntry, findTargets, gramsIn, mealOf, numberWithUnit, parseDietSheets, parseNumber, splitItems, weekdayOf } from '../diet-import';
 import { parseCsv, readSpreadsheet } from '../spreadsheet';
 import { makeXlsx } from '../__fixtures__/xlsx';
 
@@ -283,5 +283,56 @@ describe('borradores del planificador', () => {
     expect([...m.keys()]).toEqual([1, 3]);
     expect(m.get(1)![0]).toEqual({ meal: 'desayuno', food_id: null, recipe_id: null, name: 'Tostadas con tomate', quantity_g: null, servings: 1, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
     expect(draftsByWeekday(r.entries, new Set()).size).toBe(0);
+  });
+});
+
+describe('editEntry: corregir o quitar una comida antes de aplicar', () => {
+  const rows = [
+    ['Día', 'Comida', 'Alimento', 'kcal comida', 'Proteína (g)', 'Hidratos (g)', 'Grasa (g)'],
+    ['Lunes', 'Desayuno', 'Avena', '600', '30', '70', '15'],
+    ['Lunes', 'Desayuno', 'Leche', '600', '30', '70', '15'],
+    ['Lunes', 'Comida', 'Pollo', '800', '60', '80', '20'],
+    ['Lunes', 'Comida', 'Arroz', '800', '60', '80', '20'],
+    ['Martes', 'Cena', 'Sopa', '700', '40', '60', '20'],
+    ['Martes', 'Cena', 'Pan', '700', '40', '60', '20'],
+  ];
+  const base = parseDietSheets([{ name: 'D', rows }]);
+  it('antes de tocar nada: dos comidas el lunes, una el martes y un objetivo por día', () => {
+    expect(base.entries).toHaveLength(3);
+    expect(base.dayTargets?.['1']).toEqual({ kcal: 1400, protein_g: 90, carbs_g: 150, fat_g: 35 });
+    expect(base.dayTargets?.['2']).toEqual({ kcal: 700, protein_g: 40, carbs_g: 60, fat_g: 20 });
+  });
+  it('corregir las calorías de una comida recalcula el objetivo de ese día y la media', () => {
+    const r = editEntry(base, 0, { kcal: 700, name: 'Avena con leche' });
+    expect(r.entries[0]).toMatchObject({ name: 'Avena con leche', kcal: 700 });
+    expect(r.dayTargets?.['1'].kcal).toBe(1500);
+    expect(r.dayTargets?.['2'].kcal).toBe(700); // el otro día no cambia
+    expect(r.targets.kcal).toBe(Math.round((1500 + 700) / 2));
+    expect(base.entries[0].kcal).toBe(600); // no modifica la original
+  });
+  it('quitar una comida la saca de la lista y baja el objetivo del día', () => {
+    const r = editEntry(base, 1, null);
+    expect(r.entries).toHaveLength(2);
+    expect(r.dayTargets?.['1']).toEqual({ kcal: 600, protein_g: 30, carbs_g: 70, fat_g: 15 });
+  });
+  it('quitar todas las comidas de un día quita también su objetivo', () => {
+    const r = editEntry(base, 2, null);
+    expect(r.entries.every((e) => e.weekday === 1)).toBe(true);
+    expect(r.dayTargets?.['2']).toBeUndefined();
+  });
+  it('si una comida se queda sin calorías, el objetivo de ese día se conserva (no se inventa)', () => {
+    const r = editEntry(base, 0, { kcal: 0 });
+    expect(r.dayTargets?.['1']).toEqual(base.dayTargets?.['1']);
+  });
+  it('una dieta sin objetivos por día solo cambia la lista, y un índice inválido no hace nada', () => {
+    const plain = parseDietSheets([{ name: 'p', rows: [['Día', 'Comida', 'Alimento'], ['Lunes', 'Cena', 'Sopa'], ['Lunes', 'Cena', 'Pan']] }]);
+    const r = editEntry(plain, 0, { name: 'Caldo' });
+    expect(r.entries[0].name).toBe('Caldo');
+    expect(r.dayTargets).toBeUndefined();
+    expect(editEntry(plain, 99, null)).toBe(plain);
+  });
+  it('dayTargetsFromEntries: solo suma los días cuyas comidas traen todas calorías', () => {
+    const e = (weekday: number, kcal: number) => ({ weekday, meal: 'comida' as const, name: 'x', quantity_g: null, servings: 1, kcal, protein_g: 10, carbs_g: 10, fat_g: 5 });
+    expect(dayTargetsFromEntries([e(1, 1000), e(1, 700), e(2, 800), e(2, 0)])).toEqual({ '1': { kcal: 1700, protein_g: 20, carbs_g: 20, fat_g: 10 } });
   });
 });
