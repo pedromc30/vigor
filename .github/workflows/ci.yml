@@ -21,8 +21,11 @@ jobs:
       - name: Pruebas unitarias (Jest)
         run: npm test -- --ci
       - name: Exportar la web para las pruebas del navegador
-        run: npm run e2e:build
+        run: npx expo export --platform web --output-dir dist
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://mock.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: prueba
       - name: Instalar el navegador de las pruebas
         run: npx playwright-core install --with-deps chromium
       - name: Pruebas del navegador (Playwright)
-        run: npm run e2e
+        run: npx tsx e2e/run-all.ts

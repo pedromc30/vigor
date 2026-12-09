@@ -53,9 +53,7 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
-    "e2e:build": "EXPO_PUBLIC_SUPABASE_URL=https://mock.supabase.co EXPO_PUBLIC_SUPABASE_ANON_KEY=prueba expo export --platform web --output-dir dist",
-    "e2e": "tsx e2e/run-all.ts"
+    "lint": "eslint ."
   },
   "private": true,
   "jest": {
